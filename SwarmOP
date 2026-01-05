@@ -1,0 +1,107 @@
+import random
+import networkx as nx
+import matplotlib.pyplot as plt
+
+class AntColony:
+    def __init__(self, graph, n_ants, n_iterations, alpha, beta, evaporation_rate):
+        self.graph = graph
+        self.n_ants = n_ants
+        self.n_iterations = n_iterations
+        self.alpha = alpha
+        self.beta = beta
+        self.evaporation_rate = evaporation_rate
+        self.pheromone = {edge: 1.0 for edge in graph.edges()}
+
+    def run(self, start, end):
+        best_path = None
+        best_length = float("inf")
+        for _ in range(self.n_iterations):
+            paths = []
+            for _ in range(self.n_ants):
+                path = self.construct_path(start, end)
+                length = self.path_length(path)
+                paths.append((path, length))
+                if length < best_length:
+                    best_length = length
+                    best_path = path
+            self.update_pheromone(paths)
+        return best_path, best_length
+
+    def construct_path(self, start, end):
+        path = [start]
+        visited = set(path)
+        while path[-1] != end:
+            current = path[-1]
+            choices = []
+            for neighbor in self.graph.neighbors(current):
+                if neighbor not in visited:
+                    edge = (current, neighbor)
+                    pher = self.pheromone.get(edge, 1.0)
+                    dist = self.graph[current][neighbor]["weight"]
+                    choices.append((neighbor, (pher ** self.alpha) * ((1 / dist) ** self.beta)))
+            if not choices:
+                return path
+            nodes, probs = zip(*choices)
+            total = sum(probs)
+            probs = [p / total for p in probs]
+            next_node = random.choices(nodes, weights=probs)[0]
+            path.append(next_node)
+            visited.add(next_node)
+        return path
+
+    def path_length(self, path):
+        return sum(self.graph[path[i]][path[i + 1]]["weight"] for i in range(len(path) - 1))
+
+    def update_pheromone(self, paths):
+        for edge in self.pheromone:
+            self.pheromone[edge] *= (1 - self.evaporation_rate)
+        for path, length in paths:
+            if length == 0:
+                continue
+            deposit = 1 / length
+            for i in range(len(path) - 1):
+                self.pheromone[(path[i], path[i + 1])] += deposit
+
+
+def create_graph():
+    G = nx.Graph()
+    edges = [
+        ("A", "B", 2),
+        ("A", "C", 2),
+        ("B", "D", 1),
+        ("C", "D", 3),
+        ("C", "E", 2),
+        ("D", "E", 1),
+        ("D", "F", 4),
+        ("E", "F", 2),
+    ]
+    for u, v, w in edges:
+        G.add_edge(u, v, weight=w)
+    return G
+
+
+def visualize(graph, path):
+    pos = nx.spring_layout(graph)
+    nx.draw(graph, pos, with_labels=True, node_color="lightblue")
+    labels = nx.get_edge_attributes(graph, "weight")
+    nx.draw_networkx_edge_labels(graph, pos, edge_labels=labels)
+    if path:
+        edges = list(zip(path[:-1], path[1:]))
+        nx.draw_networkx_edges(graph, pos, edgelist=edges, edge_color="red", width=2)
+    plt.show()
+
+
+if __name__ == "__main__":
+    graph = create_graph()
+    colony = AntColony(
+        graph=graph,
+        n_ants=10,
+        n_iterations=50,
+        alpha=1,
+        beta=2,
+        evaporation_rate=0.5,
+    )
+    best_path, best_length = colony.run("A", "F")
+    print("Best Path:", best_path)
+    print("Path Length:", best_length)
+    visualize(graph, best_path)
